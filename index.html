@@ -541,7 +541,7 @@ body>div[style*="9999"] button{background:#fff!important;color:var(--navy-d)!imp
       <input id="d_loc" placeholder="예) 충남 아산시 배방읍 ○○공장"/>
     </div>
   </div>
-  <div class="card"><div class="card-title">A/S</div>
+  <div class="card" id="as-card"><div class="card-title">A/S</div>
     <div id="as-sell-note" class="info-box ok" style="display:none"><b>A/S·하자보수 없음</b> — 인도 후 수리는 매수인 부담 문구가 들어갑니다.</div>
     <div id="as-buy-wrap">
     <select id="asper" onchange="updateAsNote()">
@@ -770,6 +770,7 @@ function initArt5(){
   document.getElementById('brf-wrap').style.display=ctype==='buy'?'block':'none';
   document.getElementById('brfa').classList.toggle('sel',brf);document.getElementById('brfb').classList.toggle('sel',!brf);
   const sellAs=cv>=2;
+  document.getElementById('as-card').style.display=(cv>=2&&ctype==='buy')?'none':'block';
   document.getElementById('as-sell-note').style.display=sellAs?'block':'none';
   document.getElementById('as-buy-wrap').style.display=sellAs?'none':'block';
 }
@@ -829,7 +830,7 @@ function _goRaw(n){
 }
 function buildSum(){
   const sum=items.reduce((a,it)=>a+(parseInt(it.pr)||0),0),vat=Math.round(sum*0.1),grand=sum+vat,dep=rawNum('deposit');
-  const rows=[['종류',ctype==='sell'?'매도계약서':'매수계약서'],[ctype==='sell'?'매수인':'매도인',document.getElementById('b_name').value],['사업자번호',document.getElementById('b_reg').value],['주소',document.getElementById('b_addr').value],['대표자',document.getElementById('b_rep').value],['품목',items.map(it=>it.nm+(it.sp?' '+it.sp:'')).join(', ')],['공급가',sum.toLocaleString()+'원'],['VAT',vat.toLocaleString()+'원'],['총 매매대금',grand.toLocaleString()+'원'],['계약금',dep.toLocaleString()+'원'],['잔금',(grand-dep).toLocaleString()+'원'],['잔금지급',document.getElementById('btiming').value],['납품시기',getDelivery().text||'-'],['A/S',cv>=2?'없음 (인도 후 수리는 매수인 부담)':getAsText()],['인도 장소',document.getElementById('d_loc').value||'-'],['소유권·반출·운송',xcl?'포함':'제외'],['시운전',({run:'반출 전 시운전 확인',norun:'시운전 없이 현장 확인','':'미기재'})[document.getElementById('trial').value]],['제5조',ctype==='buy'?(brf?'갑 배액 반환 · 을 해제 시에도 계약금 반환':'갑 배액 반환 · 을 해제 시 계약금 포기'):(art5==='double'?'배액 반환':'계약금 반환')]];
+  const rows=[['종류',ctype==='sell'?'매도계약서':'매수계약서'],[ctype==='sell'?'매수인':'매도인',document.getElementById('b_name').value],['사업자번호',document.getElementById('b_reg').value],['주소',document.getElementById('b_addr').value],['대표자',document.getElementById('b_rep').value],['품목',items.map(it=>it.nm+(it.sp?' '+it.sp:'')).join(', ')],['공급가',sum.toLocaleString()+'원'],['VAT',vat.toLocaleString()+'원'],['총 매매대금',grand.toLocaleString()+'원'],['계약금',dep.toLocaleString()+'원'],['잔금',(grand-dep).toLocaleString()+'원'],['잔금지급',document.getElementById('btiming').value],['납품시기',getDelivery().text||'-'],['A/S',cv>=2?(ctype==='buy'?'조항 없음':'없음 (인도 후 수리는 매수인 부담)'):getAsText()],['인도 장소',document.getElementById('d_loc').value||'-'],['소유권·반출·운송',xcl?'포함':'제외'],['시운전',({run:'반출 전 시운전 확인',norun:'시운전 없이 현장 확인','':'미기재'})[document.getElementById('trial').value]],['제5조',ctype==='buy'?(brf?'갑 배액 반환 · 을 해제 시에도 계약금 반환':'갑 배액 반환 · 을 해제 시 계약금 포기'):(art5==='double'?'배액 반환':'계약금 반환')]];
   document.getElementById('sumtbl').innerHTML=rows.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')+`<tr><td>계약일자</td><td>${document.getElementById('c_date').value||'-'}</td></tr>`;
 }
 
@@ -1325,7 +1326,7 @@ async function generatePDF(save=false){
       ...EXTRA.own,
       ...(cv>=2?[BUY_DOCS]:[]), // 세금계산서 조항: 매도·매수 공통 (2026-12-19)
       ...(BUY_V2?(EXTRA.trial.length?[EXTRA.trial[0]+' 다만 '+BUY_MISREP]:[BUY_MISREP]):EXTRA.trial),
-      cv>=2 ? asClauseV2() : `A/S 보증기간: ${asText}`,
+      ...(cv>=2 ? (isSell ? [asClauseV2()] : []) : [`A/S 보증기간: ${asText}`]), // 매수계약서(cv2)는 A/S 조항을 넣지 않음
       `당사자간 일방적 계약위반 시, ${art5txt}`,
       `일방이 본 계약을 위약할 경우 상대방은 최고 절차없이 즉시 계약을 해제할 권리가 있다.`,
       `본 계약서에 기재되지 않은 사항은 일반 상거래 법에 준한다.`,
