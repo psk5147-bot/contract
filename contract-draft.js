@@ -8,10 +8,10 @@
   const KEY = 'hwacheon.contract.draft.v1';
   const MAX = 240000, AGE = 30 * 86400000, WAIT = 550;
   const FIELDS = ['c_date','b_name','b_reg','b_addr','b_rep','deposit','btiming',
-    'd_month','d_day','d_within','d_custom','asper','trial'];
-  const PENDING = ['i_nm','i_sp','i_qt','i_unit','i_unit_custom','i_pr','i_nt'];
-  const ITEM = ['nm','sp','qt','unit','pr','prFmt','nt'];
-  const FORM = ['ctype',...FIELDS,'items','sangcha','art5','art8','asis','xcl'];
+    'd_month','d_day','d_within','d_custom','asper','trial','d_loc'];
+  const PENDING = ['i_nm','i_sp','i_qt','i_unit','i_unit_custom','i_pr','i_nt','i_mk','i_yr','i_sn'];
+  const ITEM = ['nm','sp','qt','unit','pr','prFmt','nt','mk','yr','sn'];
+  const FORM = ['ctype',...FIELDS,'items','sangcha','art5','art8','asis','xcl','cv'];
   let timer = null, paused = 0, blocked = false, seen = null;
   let suppressed = null, persisted = null, boot = null;
   let listMode = false, parked = null, identityEpoch = 0, lastWriteStep = 0;
@@ -59,6 +59,10 @@
     if (d && typeof d === 'object' && !Array.isArray(d) && Object.getPrototypeOf(d) === Object.prototype) {
       if (!own(d,'trial')) d = {...d, trial:'run'};
       if (!own(d,'xcl')) d = {...d, xcl:true};
+      if (!own(d,'d_loc')) d = {...d, d_loc:''};
+      if (!own(d,'cv')) d = {...d, cv:2};
+      if (Array.isArray(d.items)) d = {...d, items:d.items.map(it => (it && typeof it === 'object' && !Array.isArray(it))
+        ? {mk:'', yr:'', sn:'', ...it} : it)};
     }
     record(d, FORM);
     const o = {};
@@ -69,6 +73,7 @@
       record(it,ITEM);
       const out = {};
       ITEM.forEach(k => { out[k] = text(it[k], k === 'nt' ? 4000 : 1000); });
+      if (!/^\d{0,4}$/.test(out.yr)) fail();
       if (!out.nm.trim() || !/^\d{1,8}$/.test(out.qt) || !/^\d{0,16}$/.test(out.pr)) fail();
       // Display amount is derived, not trusted HTML or inconsistent cached text.
       const expected = out.pr ? Number(out.pr).toLocaleString() : '포함';
@@ -78,12 +83,15 @@
     o.sangcha = choice(d.sangcha,['상차도 조건','구매자 상차 조건','']);
     o.art5 = choice(d.art5,['single','double']);
     o.art8 = bool(d.art8); o.asis = bool(d.asis); o.xcl = bool(d.xcl);
+    if (d.cv !== 1 && d.cv !== 2) fail(); o.cv = d.cv;
     return o;
   }
   function validate(d) {
     record(d,['version','savedAt','form','pending','meta']);
     if (d.version !== 1 || !Number.isSafeInteger(d.savedAt) || d.savedAt < 1 || d.savedAt > Date.now()+300000) fail();
     const f = form(d.form), p = {};
+    if (d.pending && typeof d.pending === 'object' && !Array.isArray(d.pending))
+      d.pending = {i_mk:'', i_yr:'', i_sn:'', ...d.pending};
     record(d.pending,PENDING); PENDING.forEach(k => { p[k] = field(k,d.pending[k]); });
     record(d.meta,['step','editId','docNo','depEdited','lastSavedSig']);
     const m = d.meta;
@@ -113,7 +121,7 @@
   function blank(d) {
     const f = d.form;
     return !d.meta.editId && !d.meta.docNo && !d.meta.lastSavedSig && f.ctype === 'sell' &&
-      ['b_name','b_reg','b_addr','b_rep','d_month','d_custom'].every(k => !f[k]) &&
+      ['b_name','b_reg','b_addr','b_rep','d_month','d_custom','d_loc'].every(k => !f[k]) && f.cv === 2 &&
       !f.items.length && (!f.deposit || f.deposit === '0') &&
       f.btiming === '상차 후 출발 전' && f.d_day === '말일' && f.d_within === '이내' &&
       f.asper === '없음' && f.sangcha === '상차도 조건' && f.art5 === 'single' && f.art8 && !f.asis && f.xcl && f.trial === 'run' &&
@@ -170,7 +178,7 @@
     // Set identity explicitly, including null, so new/edit IDs cannot bleed across.
     window._curEditId = d.meta.editId; window._curDocNo = d.meta.docNo;
     window._depEdited = d.meta.depEdited; window._lastSavedSig = d.meta.lastSavedSig;
-    setType(f.ctype); items = f.items.map(it => ({...it}));
+    cv = f.cv; setType(f.ctype); items = f.items.map(it => ({...it}));
     FIELDS.forEach(k => { el(k).value = f[k]; });
     renderItems(); calcAll(); _goRaw(1); _goRaw(d.meta.step);
     // _goRaw(4) calls initArt5, resetting BOTH clauses. Restore them AFTER navigation.

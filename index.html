@@ -38,6 +38,15 @@
   window._fbOrderBy = orderBy;
   window._fbQuery = query;
   window._dbReady = true;
+  // 로그인 (계약서 데이터 보호). Firebase 콘솔에서 이메일/비밀번호 로그인을 켜고 사용자를 추가하면 쓸 수 있다.
+  try{
+    const A = await import('https://www.gstatic.com/firebasejs/10.11.0/firebase-auth.js');
+    const auth = A.getAuth(app);
+    window._ctAuth = auth;
+    window._ctSignIn = (e,p) => A.signInWithEmailAndPassword(auth,e,p);
+    window._ctSignOut = () => A.signOut(auth);
+    A.onAuthStateChanged(auth, u => { window._ctUser = u || null; if (window.ctAuthChanged) window.ctAuthChanged(); });
+  }catch(e){ console.error('로그인 도구 불러오기 실패', e); }
   console.log('Firebase 연결 완료');
 </script>
 <style>
@@ -463,7 +472,12 @@ body>div[style*="9999"] button{background:#fff!important;color:var(--navy-d)!imp
       </div>
       <div class="r2" style="margin-top:8px">
         <div class="field" style="margin:0"><label>금액 (비워두면 "포함")</label><input id="i_pr" placeholder="예) 20,000,000" oninput="fmtInput(this)"/></div>
-        <div class="field" style="margin:0"><label>비고</label><input id="i_nt" placeholder="2014년식"/></div>
+        <div class="field" style="margin:0"><label>비고</label><input id="i_nt" placeholder="기타 메모"/></div>
+      </div>
+      <div class="r3" style="margin-top:8px">
+        <div class="field" style="margin:0"><label>제조사</label><input id="i_mk" placeholder="화천"/></div>
+        <div class="field" style="margin:0"><label>연식</label><input id="i_yr" placeholder="2014" inputmode="numeric" maxlength="4"/></div>
+        <div class="field" style="margin:0"><label>제조번호</label><input id="i_sn" placeholder="S/N" oninput="toUpper(this)" style="text-transform:uppercase"/></div>
       </div>
       <button class="btn btn-add" onclick="addItem()">+ 품목 추가</button>
     </div>
@@ -522,16 +536,23 @@ body>div[style*="9999"] button{background:#fff!important;color:var(--navy-d)!imp
         <div class="radio-opt" id="sc_c" onclick="pickSangcha('')">공란</div>
       </div>
     </div>
+    <div class="field" style="margin-top:12px;margin-bottom:0">
+      <label>인도 장소 (장비 소재지)</label>
+      <input id="d_loc" placeholder="예) 충남 아산시 배방읍 ○○공장"/>
+    </div>
   </div>
-  <div class="card"><div class="card-title">A/S 보증</div>
+  <div class="card"><div class="card-title">A/S</div>
+    <div id="as-sell-note" class="info-box ok" style="display:none"><b>A/S·하자보수 없음</b> — 인도 후 수리는 매수인 부담 문구가 들어갑니다.</div>
+    <div id="as-buy-wrap">
     <select id="asper" onchange="updateAsNote()">
       <option value="없음">무상 A/S 없음</option>
       <option value="1개월">1개월</option><option value="2개월">2개월</option>
       <option value="3개월">3개월</option><option value="6개월">6개월</option>
     </select>
     <div id="as-note" class="info-box ok" style="display:none;margin-top:8px"></div>
+    </div>
   </div>
-  <div class="card"><div class="card-title">제8조 · 운반비 부담</div>
+  <div class="card"><div class="card-title">운반비 · 상하차 비용</div>
     <div class="radio-row">
       <div class="radio-opt sel" id="art8a" onclick="pickArt8(true)">포함 (매수인 부담)</div>
       <div class="radio-opt" id="art8b" onclick="pickArt8(false)">제외 (계약서 미기재)</div>
@@ -582,6 +603,8 @@ body>div[style*="9999"] button{background:#fff!important;color:var(--navy-d)!imp
       <div><div class="ct-eyebrow">화천이티씨</div><div class="ct-h1">계약서 목록</div></div>
       <button onclick="newContract()" class="ct-new">+ 새 계약서</button>
     </div>
+    <div id="ct-authline" style="font-size:12px;color:var(--muted);margin:-4px 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    </div>
     <div class="ct-seg" id="ct-tabs">
       <button id="ct_tab_all" class="on" onclick="setListTab('all')">전체</button>
       <button id="ct_tab_sell" onclick="setListTab('sell')">매도</button>
@@ -620,7 +643,7 @@ function fmtReg(el){let v=el.value.replace(/[^0-9]/g,'');if(v.length>5)v=v.slice
 function fmtInput(el){let r=el.value.replace(/[^0-9]/g,'');el.value=r?parseInt(r).toLocaleString():'';}
 function rawNum(id){return parseInt((document.getElementById(id).value||'').replace(/[^0-9]/g,''))||0;}
 function toUpper(el){const p=el.selectionStart;el.value=el.value.toUpperCase();el.setSelectionRange(p,p);}
-function setType(t){ctype=t;document.getElementById('tb_sell').classList.toggle('sel',t==='sell');document.getElementById('tb_buy').classList.toggle('sel',t==='buy');}
+function setType(t){if(t!==ctype)art5=(t==='buy'?'double':'single');ctype=t;document.getElementById('tb_sell').classList.toggle('sel',t==='sell');document.getElementById('tb_buy').classList.toggle('sel',t==='buy');}
 
 function getDelivery(){
   const mv=document.getElementById('d_month').value,dv=document.getElementById('d_day').value,wv=document.getElementById('d_within').value;
@@ -666,6 +689,7 @@ function pickAsis(v){
   updateAsisNote();
 }
 let xcl=true;
+let cv=2; // 조항 버전: 2 = 2026-12-19 확정 기준(A/S 없음). 예전에 저장한 계약서는 1로 열어 예전 문구 그대로 둔다.
 const PREPAY_TIMINGS=['상차 후 출발 전','출고 1일 전','계약 당일'];
 function pickXcl(v){
   xcl=v===true;
@@ -680,14 +704,14 @@ function updateXclNote(){
   const pre=PREPAY_TIMINGS.includes(document.getElementById('btiming').value);
   el.innerHTML='<b>잔금을 다 받아야 소유권이 넘어갑니다.</b><br>'
     +(pre?'잔금 전에는 반출할 수 없습니다.<br>':'잔금을 납품 뒤에 받는 조건이라 &quot;잔금 전 반출 금지&quot; 문구는 넣지 않습니다.<br>')
-    +'상차를 마친 뒤 운송 중 파손은 매수인(을) 책임입니다.';
+    +'상차를 마친 뒤 운송 중 파손·사고는 매수인(을) 책임입니다.';
 }
 function updateTrialNote(){
   const el=document.getElementById('trial-note'); if(!el) return;
   const v=document.getElementById('trial').value;
   if(!v){el.style.display='none';return;}
   el.style.display='block'; el.className='info-box blue';
-  el.textContent=v==='run'?'반출 전에 갑 입회하에 시운전으로 작동을 확인합니다.':'전원 미연결 등으로 시운전 없이 외관과 현장 상태만 보고 거래합니다.';
+  el.textContent=v==='run'?'반출 전 시운전으로 확인하고, 인수한 뒤에는 현 상태 그대로 거래한 것으로 봅니다.':'전원 미연결 등으로 시운전 없이 외관과 현장 상태만 보고 현 상태 그대로 거래합니다.';
 }
 function getExtraClauses(){
   const out={own:[],ship:[],trial:[]};
@@ -696,13 +720,11 @@ function getExtraClauses(){
     out.own.push(pre
       ?'물건의 소유권은 "을"이 잔금까지 모두 지급한 때에 "을"에게 넘어가며, "을"은 잔금을 모두 지급하기 전에는 물건을 반출할 수 없다.'
       :'물건의 소유권은 "을"이 잔금까지 모두 지급한 때에 "을"에게 넘어간다.');
-    out.ship.push(sangcha==='구매자 상차 조건'
-      ?'"을"이 하는 상차 작업과 그 뒤 운송 중 생긴 물건의 파손·분실은 "을"이 부담한다. 단, "갑"이 운송하는 경우 운송 중 파손·분실은 하차를 마칠 때까지 "갑"이 부담한다.'
-      :'상차를 마친 뒤 운송 중 생긴 물건의 파손·분실은 "을"이 부담한다. 단, "갑"이 운송하는 경우에는 납품 장소에서 하차를 마칠 때까지 "갑"이 부담한다.');
+    out.ship.push('상차를 마친 뒤 운송 중 생긴 물건의 파손·사고는 "을"(매수인)이 책임진다.');
   }
   const t=document.getElementById('trial').value;
-  if(t==='run') out.trial.push('"을"은 반출 전 "갑"의 입회하에 시운전으로 작동 상태를 확인하며, 확인 후 반출한 물건의 작동 상태에 대해서는 '+(document.getElementById('asper').value==='없음'?'이의를 제기하지 않는다.':'A/S 보증 범위 밖의 이의를 제기하지 않는다.'));
-  else if(t==='norun') out.trial.push('본 물건은 전원 미연결 등으로 시운전 없이 외관과 현장 상태를 확인하고 거래한다.');
+  if(t==='run') out.trial.push('"을"은 반출 전 "갑"의 입회하에 시운전으로 작동 상태를 확인하며, 확인 후 인수한 물건은 인수 당시의 현 상태 그대로 거래한 것으로 본다.');
+  else if(t==='norun') out.trial.push('본 물건은 전원 미연결 등으로 시운전 없이 외관과 현장 상태를 확인하고, 현 상태 그대로 거래한다.');
   return out;
 }
 function updateAsisNote(){
@@ -721,12 +743,14 @@ function updateArt5Note(){
 }
 function initArt5(){
   if(ctype==='buy'){art5='double';document.getElementById('art5a').classList.add('sel');document.getElementById('art5b').classList.remove('sel');document.getElementById('art5b').classList.add('disabled');document.getElementById('art5a').classList.remove('disabled');}
-  else{art5='single';document.getElementById('art5b').classList.add('sel');document.getElementById('art5a').classList.remove('sel','disabled');document.getElementById('art5b').classList.remove('disabled');}
+  else{document.getElementById('art5a').classList.toggle('sel',art5==='double');document.getElementById('art5b').classList.toggle('sel',art5!=='double');document.getElementById('art5a').classList.remove('disabled');document.getElementById('art5b').classList.remove('disabled');}
   updateArt5Note();
-  // art8 초기화
-  art8=true;
-  document.getElementById('art8a').classList.add('sel');
-  document.getElementById('art8b').classList.remove('sel');
+  // 운반비 조항: 고른 값을 그대로 화면에 표시 (예전엔 4단계에 올 때마다 '포함'으로 되돌아갔음)
+  document.getElementById('art8a').classList.toggle('sel',art8===true);
+  document.getElementById('art8b').classList.toggle('sel',art8!==true);
+  const sellAs=ctype==='sell'&&cv>=2;
+  document.getElementById('as-sell-note').style.display=sellAs?'block':'none';
+  document.getElementById('as-buy-wrap').style.display=sellAs?'none':'block';
 }
 function checkCustomUnit(){
   const sel=document.getElementById('i_unit').value;
@@ -740,8 +764,9 @@ function addItem(){
   const prFmt=prRaw?parseInt(prRaw).toLocaleString():'포함';
   const unitSel=document.getElementById('i_unit').value;
   const unit=unitSel==='직접입력'?(document.getElementById('i_unit_custom').value.trim()||'대'):unitSel;
-  items.push({nm,sp:document.getElementById('i_sp').value.trim().toUpperCase(),qt:document.getElementById('i_qt').value.trim()||'1',unit,pr:prRaw,prFmt,nt:document.getElementById('i_nt').value.trim()});
-  renderItems();['i_nm','i_sp','i_qt','i_pr','i_nt'].forEach(id=>document.getElementById(id).value='');
+  const _v=id=>document.getElementById(id).value.trim().replace(/[<>]/g,'');
+  items.push({nm,sp:document.getElementById('i_sp').value.trim().toUpperCase(),qt:document.getElementById('i_qt').value.trim()||'1',unit,pr:prRaw,prFmt,nt:_v('i_nt'),mk:_v('i_mk'),yr:_v('i_yr').replace(/[^0-9]/g,'').slice(0,4),sn:_v('i_sn').toUpperCase()});
+  renderItems();['i_nm','i_sp','i_qt','i_pr','i_nt','i_mk','i_yr','i_sn'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('i_unit').value='대';
   document.getElementById('i_unit_custom').value='';
   document.getElementById('i_unit_custom').style.display='none';
@@ -750,9 +775,10 @@ function addItem(){
 function renderItems(){
   document.getElementById('ilist').innerHTML=items.map((it,i)=>`
     <div class="item-row"><div class="ir-info"><div class="ir-name">${it.nm}${it.sp?' / '+it.sp:''}</div>
-    <div class="ir-sub">수량 ${it.qt}${it.unit||'대'} · ${it.prFmt==='포함'?'포함':it.prFmt+'원'}${it.nt?' · '+it.nt:''}</div></div>
+    <div class="ir-sub">수량 ${it.qt}${it.unit||'대'} · ${it.prFmt==='포함'?'포함':it.prFmt+'원'}${it.nt?' · '+it.nt:''}</div>${itemDetail(it)?'<div class="ir-sub">'+itemDetail(it)+'</div>':''}</div>
     <button class="del-btn" onclick="delItem(${i})">×</button></div>`).join('');
 }
+function itemDetail(it){return [it.mk?'제조사 '+it.mk:'',it.yr?it.yr+'년식':'',it.sn?'제조번호 '+it.sn:''].filter(Boolean).join(' · ');}
 function delItem(i){items.splice(i,1);renderItems();calcAll();}
 function calcAll(){
   const sum=items.reduce((a,it)=>a+(parseInt(it.pr)||0),0),vat=Math.round(sum*0.1),grand=sum+vat;
@@ -782,7 +808,7 @@ function _goRaw(n){
 }
 function buildSum(){
   const sum=items.reduce((a,it)=>a+(parseInt(it.pr)||0),0),vat=Math.round(sum*0.1),grand=sum+vat,dep=rawNum('deposit');
-  const rows=[['종류',ctype==='sell'?'매도계약서':'매수계약서'],[ctype==='sell'?'매수인':'매도인',document.getElementById('b_name').value],['사업자번호',document.getElementById('b_reg').value],['주소',document.getElementById('b_addr').value],['대표자',document.getElementById('b_rep').value],['품목',items.map(it=>it.nm+(it.sp?' '+it.sp:'')).join(', ')],['공급가',sum.toLocaleString()+'원'],['VAT',vat.toLocaleString()+'원'],['총 매매대금',grand.toLocaleString()+'원'],['계약금',dep.toLocaleString()+'원'],['잔금',(grand-dep).toLocaleString()+'원'],['잔금지급',document.getElementById('btiming').value],['납품시기',getDelivery().text||'-'],['A/S',getAsText()],['소유권·반출·운송',xcl?'포함':'제외'],['시운전',({run:'반출 전 시운전 확인',norun:'시운전 없이 현장 확인','':'미기재'})[document.getElementById('trial').value]],['제5조',art5==='double'?'배액 반환':'계약금 반환']];
+  const rows=[['종류',ctype==='sell'?'매도계약서':'매수계약서'],[ctype==='sell'?'매수인':'매도인',document.getElementById('b_name').value],['사업자번호',document.getElementById('b_reg').value],['주소',document.getElementById('b_addr').value],['대표자',document.getElementById('b_rep').value],['품목',items.map(it=>it.nm+(it.sp?' '+it.sp:'')).join(', ')],['공급가',sum.toLocaleString()+'원'],['VAT',vat.toLocaleString()+'원'],['총 매매대금',grand.toLocaleString()+'원'],['계약금',dep.toLocaleString()+'원'],['잔금',(grand-dep).toLocaleString()+'원'],['잔금지급',document.getElementById('btiming').value],['납품시기',getDelivery().text||'-'],['A/S',(cv>=2&&ctype==='sell')?'없음 (인도 후 수리는 매수인 부담)':getAsText()],['인도 장소',document.getElementById('d_loc').value||'-'],['소유권·반출·운송',xcl?'포함':'제외'],['시운전',({run:'반출 전 시운전 확인',norun:'시운전 없이 현장 확인','':'미기재'})[document.getElementById('trial').value]],['제5조',art5==='double'?'배액 반환':'계약금 반환']];
   document.getElementById('sumtbl').innerHTML=rows.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')+`<tr><td>계약일자</td><td>${document.getElementById('c_date').value||'-'}</td></tr>`;
 }
 
@@ -834,7 +860,7 @@ async function restList(){
   let out=[],tok='';
   do{
     const u=FS_BASE+'?pageSize=300&orderBy='+encodeURIComponent('savedAt desc')+'&'+['fileName','date','ctype','savedAt','docNo','formData','status'].map(f=>'mask.fieldPaths='+f).join('&')+(tok?'&pageToken='+encodeURIComponent(tok):'');
-    const r=await fetch(u); if(!r.ok) throw new Error('HTTP '+r.status);
+    const r=await fetch(u,{headers:await ctAuthHeaders()}); if(!r.ok) throw new Error('HTTP '+r.status);
     const j=await r.json();
     (j.documents||[]).forEach(d=>{const o={};const f=d.fields||{};for(const k in f)o[k]=fsVal(f[k]);o._id=d.name.split('/').pop();out.push(o);});
     tok=j.nextPageToken||'';
@@ -849,7 +875,7 @@ async function getContracts(){
       const q=window._fbQuery(window._fbCollection(window._db,'contracts'),window._fbOrderBy('savedAt','desc'));
       const snap=await window._fbGetDocs(q);
       const l=snap.docs.map(d=>({...d.data(),_id:d.id})); window._clist=l; return l;
-    }catch(e2){ console.error(e2); return window._clist||[]; }
+    }catch(e2){ console.error(e2); if(ctIsAuthErr(e2)) ctShowLogin('계약서 목록을 보려면 로그인해 주세요.'); return window._clist||[]; }
   }
 }
 // 저장: 실패하면 오류를 던진다 (성공 안내는 저장이 확인된 뒤에만)
@@ -861,7 +887,7 @@ async function saveContract(item,id){
 }
 async function deleteContractById(id){
   try{ await window._fbDeleteDoc(window._fbDoc(window._db,'contracts',id)); return true; }
-  catch(e){ console.error(e); alert('삭제에 실패했어요. 인터넷 연결을 확인해 주세요.'); return false; }
+  catch(e){ console.error(e); if(ctIsAuthErr(e)){ctShowLogin('삭제하려면 로그인해 주세요.');return false;} alert('삭제에 실패했어요. 인터넷 연결을 확인해 주세요.'); return false; }
 }
 async function nextDocNo(now){
   const ymd=now.getFullYear()+String(now.getMonth()+1).padStart(2,'0')+String(now.getDate()).padStart(2,'0');
@@ -980,13 +1006,13 @@ async function ctSetStatus(id,k){
     const c=(window._clist||[]).find(x=>x._id===id);if(c)c.status=k;
     ctToast(k?'상태를 바꿨어요':'상태를 지웠어요');
     renderList();
-  }catch(e){console.error(e);alert('상태 저장에 실패했어요. 인터넷 연결을 확인해 주세요.');}
+  }catch(e){console.error(e);if(ctIsAuthErr(e)){ctShowLogin('로그인해 주세요.');return;}alert('상태 저장에 실패했어요. 인터넷 연결을 확인해 주세요.');}
 }
 async function viewContract(id){
   const meta=(window._clist||[]).find(x=>x._id===id)||{};
   let c;
   try{
-    const r=await fetch(FS_BASE+'/'+id+'?mask.fieldPaths=imgData&mask.fieldPaths=fileName');
+    const r=await fetch(FS_BASE+'/'+id+'?mask.fieldPaths=imgData&mask.fieldPaths=fileName',{headers:await ctAuthHeaders()}); if(r.status===401||r.status===403){ctShowLogin('계약서를 보려면 로그인해 주세요.');return;}
     if(!r.ok) throw new Error('HTTP '+r.status);
     const j=await r.json(); const f=j.fields||{};
     c={fileName:(f.fileName&&f.fileName.stringValue)||meta.fileName||'계약서',imgData:f.imgData&&f.imgData.stringValue};
@@ -1058,6 +1084,9 @@ async function loadAndEdit(id){
   document.getElementById('asper').value=d.asper||'없음';
   art5=d.art5||'single';
   pickAsis(d.asis===true);
+  cv=(d.cv===2)?2:1;
+  art8=d.art8!==false; pickArt8(art8);
+  document.getElementById('d_loc').value=typeof d.d_loc==='string'?d.d_loc:'';
   pickXcl(d.xcl===true);
   document.getElementById('trial').value=(typeof d.trial==='string'&&['run','norun',''].includes(d.trial))?d.trial:'';
   updateTrialNote();
@@ -1090,6 +1119,8 @@ function getFormData(){
     asis,
     xcl,
     trial:document.getElementById('trial').value,
+    d_loc:document.getElementById('d_loc').value,
+    cv,
   };
 }
 
@@ -1141,10 +1172,10 @@ function shareContractImg(btn){
 function newContract(){
   window._curEditId=null; window._curDocNo=''; window._depEdited=false; window._lastSavedSig=null;
   items=[]; renderItems();
-  ['b_name','b_reg','b_addr','b_rep','deposit','d_month','d_custom'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  ['b_name','b_reg','b_addr','b_rep','deposit','d_month','d_custom','i_mk','i_yr','i_sn'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   document.getElementById('c_date').value=todayISO();
   document.getElementById('d_day').value='말일'; document.getElementById('d_within').value='이내'; document.getElementById('asper').value='없음';
-  pickSangcha('상차도 조건'); pickArt5('single'); pickArt8(true); pickAsis(false); pickXcl(true); document.getElementById('trial').value='run'; updateTrialNote();
+  cv=2; ctype='sell'; art5='single'; document.getElementById('d_loc').value=''; pickSangcha('상차도 조건'); pickArt5('single'); pickArt8(true); pickAsis(false); pickXcl(true); document.getElementById('trial').value='run'; updateTrialNote();
   calcAll(); switchTab('write');
 }
 async function saveAndPDF(){
@@ -1198,6 +1229,8 @@ async function generatePDF(save=false){
   const NSF=(sz,b=false)=>`${b?'bold ':''} ${sz}px "Noto Sans KR"`;
 
   const EXTRA=getExtraClauses();
+  const loc=(document.getElementById('d_loc').value||'').trim();
+  const DETAIL=items.map((it,i)=>itemDetail(it)?`${i+1}. ${it.nm}${it.sp?' '+it.sp:''}: ${itemDetail(it)}`:'').filter(Boolean);
   // 본문을 그리고 끝 위치(y)를 돌려준다. 서명란·계약일과 겹치지 않을 때까지 크기를 줄인다.
   function drawBody(ctx,scale){
     // 품목 수에 따라 자동 스케일 조정 (서명란 고정 기준)
@@ -1232,6 +1265,11 @@ async function generatePDF(save=false){
       [['vat',['','','VAT 10%',vat.toLocaleString(),'']],
        ['total',['합  계','','',grand.toLocaleString(),'']]]
     ,scale);
+    if(DETAIL.length){
+      y+=GS(14); ctx.font=NSF(FS(10.5)); ctx.fillStyle='#444'; ctx.textAlign='left';
+      DETAIL.forEach(t=>{ y+=wrapText(ctx,t,ML+4,y,CW-8,GS(14)); });
+      y-=GS(6);
+    }
 
     // ── 대금조건 위 여백 ──
     y+=GS(32);
@@ -1252,17 +1290,17 @@ async function generatePDF(save=false){
 
     const clausesBase=[
       `"갑"은 "을"에 대하여 상기 물건을 상기 조항의 약정으로 매도하고, "을"은 이를 매수한다.`,
-      `납품시기: ${delivery}${sangcha ? '  (' + sangcha + ')' : ''}`,
+      `납품시기: ${delivery}${sangcha ? '  (' + sangcha + ')' : ''}${loc ? ',  인도 장소: ' + loc : ''}`,
       ...EXTRA.ship,
       `잔금은 ${document.getElementById('btiming').value} 지급한다.`,
       ...EXTRA.own,
       ...EXTRA.trial,
-      `A/S 보증기간: ${asText}`,
+      (cv>=2 && isSell) ? '매도인은 인도 후 A/S 및 하자보수 의무를 지지 않으며, 인도 후 수리는 매수인이 부담한다.' : `A/S 보증기간: ${asText}`,
       `당사자간 일방적 계약위반 시, ${art5txt}`,
       `일방이 본 계약을 위약할 경우 상대방은 최고 절차없이 즉시 계약을 해제할 권리가 있다.`,
       `본 계약서에 기재되지 않은 사항은 일반 상거래 법에 준한다.`,
     ];
-    if(art8) clausesBase.push(`A/S 및 사후관리, 운반비 등은 일체 매수인의 부담으로 한다.`);
+    if(art8) clausesBase.push(cv>=2 ? '운반비 및 상·하차 비용은 매수인이 부담한다.' : `A/S 및 사후관리, 운반비 등은 일체 매수인의 부담으로 한다.`);
     if(asis) clausesBase.push(`본 장비는 신품이 아닌 중고 기계로서 현상태(AS-IS) 매매 조건으로 거래한다. 매수인은 계약 체결 전 현장을 방문하여 상태를 확인하고 계약을 체결하였으며, 계약 체결 이후 발생하는 장비의 하자담보책임에 관한 일체의 위험은 매수인에게 귀속되며, 매도인은 이에 대한 책임을 부담하지 아니한다.`);
     clausesBase.push(
       `계약서 2통을 작성하여 "갑"·"을" 각각 1통씩 보관하기로 한다.`,
@@ -1443,6 +1481,7 @@ async function generatePDF(save=false){
       setTimeout(()=>alert('✅ 목록에 저장됐어요!\n계약번호: '+docNo),500);
     }catch(e){
       console.error('저장 오류:',e);
+      if(ctIsAuthErr(e)){try{localStorage.setItem('contract_unsaved_'+Date.now(),JSON.stringify(fd));}catch(_){}setTimeout(()=>ctShowLogin('저장하려면 로그인해 주세요. 로그인한 뒤 [PDF 저장 및 목록에 보관]을 다시 눌러 주세요. 입력한 내용은 그대로 있어요.'),500);return;}
       try{localStorage.setItem('contract_unsaved_'+Date.now(),JSON.stringify(fd));}catch(_){}
       setTimeout(()=>alert('❌ 저장에 실패했어요.\n인터넷 연결을 확인하고 [PDF 저장 및 목록에 보관]을 다시 눌러 주세요.\n(입력한 내용은 그대로 남아 있어요)'),500);
     }
@@ -1523,5 +1562,59 @@ if('serviceWorker' in navigator){
 </dialog>
 <script src="contract-draft.js?v=20261219-1"></script>
 <script type="module" src="registration-ai.js?v=20261114-1"></script>
+<div id="ct-login" style="display:none;position:fixed;inset:0;background:rgba(10,20,40,.55);z-index:10000;align-items:center;justify-content:center;padding:20px">
+  <div class="card" style="width:100%;max-width:360px;margin:0">
+    <div class="card-title">계약서 앱 로그인</div>
+    <div id="ct-login-msg" style="font-size:13px;color:var(--muted);margin-bottom:10px">한 번 로그인하면 이 기기에서는 계속 유지돼요.</div>
+    <div class="field"><label>이메일</label><input id="ct-login-email" type="email" autocomplete="username" inputmode="email"/></div>
+    <div class="field"><label>비밀번호</label><input id="ct-login-pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')ctLogin()"/></div>
+    <div id="ct-login-err" style="display:none;color:#b3261e;font-size:13px;margin-bottom:8px"></div>
+    <div class="brow"><button class="btn btn-outline" onclick="ctHideLogin()">닫기</button><button class="btn btn-next" id="ct-login-btn" onclick="ctLogin()">로그인</button></div>
+  </div>
+</div>
+<script>
+// ── 로그인 도우미 ──
+async function ctAuthHeaders(){
+  try{ const u=window._ctAuth&&window._ctAuth.currentUser; if(u) return {Authorization:'Bearer '+await u.getIdToken()}; }catch(e){}
+  return {};
+}
+function ctIsAuthErr(e){ const m=String((e&&(e.code||e.message))||''); return /permission|PERMISSION_DENIED|HTTP 40[13]|unauthenticated/i.test(m); }
+function ctShowLogin(msg){
+  const m=document.getElementById('ct-login'); if(!m) return;
+  if(msg) document.getElementById('ct-login-msg').textContent=msg;
+  document.getElementById('ct-login-err').style.display='none';
+  m.style.display='flex';
+}
+function ctHideLogin(){ document.getElementById('ct-login').style.display='none'; }
+async function ctLogin(){
+  const email=document.getElementById('ct-login-email').value.trim(), pw=document.getElementById('ct-login-pw').value;
+  const err=document.getElementById('ct-login-err'), btn=document.getElementById('ct-login-btn');
+  if(!email||!pw){err.textContent='이메일과 비밀번호를 입력해 주세요.';err.style.display='block';return;}
+  if(!window._ctSignIn){err.textContent='로그인 도구를 불러오는 중이에요. 잠시 후 다시 눌러 주세요.';err.style.display='block';return;}
+  btn.disabled=true;
+  try{
+    await window._ctSignIn(email,pw);
+    document.getElementById('ct-login-pw').value=''; ctHideLogin();
+    if(document.getElementById('s6').classList.contains('active')) renderList();
+  }catch(e){
+    const c=String(e&&e.code||'');
+    err.textContent=c.includes('operation-not-allowed')?'아직 로그인 설정 전이에요. 지금은 로그인 없이 쓰시면 돼요.'
+      :c.includes('too-many-requests')?'잠시 후 다시 시도해 주세요.'
+      :c.includes('network')?'인터넷 연결을 확인해 주세요.':'이메일 또는 비밀번호가 맞지 않아요.';
+    err.style.display='block';
+  }finally{ btn.disabled=false; }
+}
+async function ctLogout(){ if(!confirm('이 기기에서 로그아웃할까요?')) return; try{ await window._ctSignOut(); }catch(e){} }
+window.ctAuthChanged=function(){
+  const el=document.getElementById('ct-authline'); if(!el) return;
+  const u=window._ctUser;
+  el.innerHTML='';
+  const span=document.createElement('span'); span.textContent=u?('로그인: '+(u.email||'')):'로그인 안 됨';
+  const b=document.createElement('button'); b.type='button'; b.textContent=u?'로그아웃':'로그인';
+  b.style.cssText='border:1px solid var(--border);background:#fff;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer';
+  b.onclick=u?ctLogout:()=>ctShowLogin();
+  el.appendChild(span); el.appendChild(b);
+};
+</script>
 </body>
 </html>
