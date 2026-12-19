@@ -8,10 +8,10 @@
   const KEY = 'hwacheon.contract.draft.v1';
   const MAX = 240000, AGE = 30 * 86400000, WAIT = 550;
   const FIELDS = ['c_date','b_name','b_reg','b_addr','b_rep','deposit','btiming',
-    'd_month','d_day','d_within','d_custom','asper'];
+    'd_month','d_day','d_within','d_custom','asper','trial'];
   const PENDING = ['i_nm','i_sp','i_qt','i_unit','i_unit_custom','i_pr','i_nt'];
   const ITEM = ['nm','sp','qt','unit','pr','prFmt','nt'];
-  const FORM = ['ctype',...FIELDS,'items','sangcha','art5','art8','asis'];
+  const FORM = ['ctype',...FIELDS,'items','sangcha','art5','art8','asis','xcl'];
   let timer = null, paused = 0, blocked = false, seen = null;
   let suppressed = null, persisted = null, boot = null;
   let listMode = false, parked = null, identityEpoch = 0, lastWriteStep = 0;
@@ -55,6 +55,11 @@
     return v;
   }
   function form(d) {
+    // 2026-12-19 이전 임시보관에는 trial·xcl 이 없다: 새 계약서 기본값으로 채운다.
+    if (d && typeof d === 'object' && !Array.isArray(d) && Object.getPrototypeOf(d) === Object.prototype) {
+      if (!own(d,'trial')) d = {...d, trial:'run'};
+      if (!own(d,'xcl')) d = {...d, xcl:true};
+    }
     record(d, FORM);
     const o = {};
     o.ctype = choice(d.ctype,['sell','buy']);
@@ -72,7 +77,7 @@
     });
     o.sangcha = choice(d.sangcha,['상차도 조건','구매자 상차 조건','']);
     o.art5 = choice(d.art5,['single','double']);
-    o.art8 = bool(d.art8); o.asis = bool(d.asis);
+    o.art8 = bool(d.art8); o.asis = bool(d.asis); o.xcl = bool(d.xcl);
     return o;
   }
   function validate(d) {
@@ -111,7 +116,7 @@
       ['b_name','b_reg','b_addr','b_rep','d_month','d_custom'].every(k => !f[k]) &&
       !f.items.length && (!f.deposit || f.deposit === '0') &&
       f.btiming === '상차 후 출발 전' && f.d_day === '말일' && f.d_within === '이내' &&
-      f.asper === '없음' && f.sangcha === '상차도 조건' && f.art5 === 'single' && f.art8 && !f.asis &&
+      f.asper === '없음' && f.sangcha === '상차도 조건' && f.art5 === 'single' && f.art8 && !f.asis && f.xcl && f.trial === 'run' &&
       PENDING.every(k => k === 'i_unit' ? d.pending[k] === '대' : !d.pending[k]);
   }
   function status(message, action) {
@@ -172,7 +177,7 @@
     initArt5();
     art5 = f.ctype === 'buy' ? 'double' : f.art5;
     if (f.ctype !== 'buy') pickArt5(art5);
-    pickArt8(f.art8); pickAsis(f.asis); pickSangcha(f.sangcha);
+    pickArt8(f.art8); pickAsis(f.asis); pickSangcha(f.sangcha); pickXcl(f.xcl); updateTrialNote();
     el('deposit').value = f.deposit; calcBal();
     PENDING.forEach(k => { el(k).value = d.pending[k]; });
     el('i_unit_custom').style.display = d.pending.i_unit === '직접입력' ? 'block' : 'none';
