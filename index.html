@@ -675,7 +675,13 @@ function updateDelivery(){
   else el.style.display='none';
 }
 function getAsText(){const v=document.getElementById('asper').value;if(v==='없음')return'없음';return`입고일 기준 ${v} A/S 보증 (고의 또는 과실 및 소모성 부품 제외)`;}
-function updateAsNote(){const v=document.getElementById('asper').value,el=document.getElementById('as-note');if(v==='없음'){el.style.display='none';return;}el.style.display='block';el.textContent=getAsText();}
+// A/S 조항 (2026-12-19 통일): 매도는 항상 A/S 없음, 매수는 고른 기간에 따라 같은 문체로.
+function asClauseV2(){
+  const v=document.getElementById('asper').value;
+  if(ctype==='sell'||v==='없음') return '매도인은 인도 후 A/S 및 하자보수 의무를 지지 않으며, 인도 후 수리는 매수인이 부담한다.';
+  return `매도인은 인도 후 ${v}간 무상 A/S를 제공하며, 그 이후 수리는 매수인이 부담한다.`;
+}
+function updateAsNote(){const v=document.getElementById('asper').value,el=document.getElementById('as-note');if(v==='없음'){el.style.display='none';return;}el.style.display='block';el.textContent=cv>=2?asClauseV2():getAsText();}
 let sangcha = '상차도 조건';
 function pickSangcha(v){
   sangcha=v;
@@ -824,7 +830,7 @@ function _goRaw(n){
 }
 function buildSum(){
   const sum=items.reduce((a,it)=>a+(parseInt(it.pr)||0),0),vat=Math.round(sum*0.1),grand=sum+vat,dep=rawNum('deposit');
-  const rows=[['종류',ctype==='sell'?'매도계약서':'매수계약서'],[ctype==='sell'?'매수인':'매도인',document.getElementById('b_name').value],['사업자번호',document.getElementById('b_reg').value],['주소',document.getElementById('b_addr').value],['대표자',document.getElementById('b_rep').value],['품목',items.map(it=>it.nm+(it.sp?' '+it.sp:'')).join(', ')],['공급가',sum.toLocaleString()+'원'],['VAT',vat.toLocaleString()+'원'],['총 매매대금',grand.toLocaleString()+'원'],['계약금',dep.toLocaleString()+'원'],['잔금',(grand-dep).toLocaleString()+'원'],['잔금지급',document.getElementById('btiming').value],['납품시기',getDelivery().text||'-'],['A/S',(cv>=2&&ctype==='sell')?'없음 (인도 후 수리는 매수인 부담)':getAsText()],['인도 장소',document.getElementById('d_loc').value||'-'],['소유권·반출·운송',xcl?'포함':'제외'],['시운전',({run:'반출 전 시운전 확인',norun:'시운전 없이 현장 확인','':'미기재'})[document.getElementById('trial').value]],['제5조',ctype==='buy'?(brf?'갑 배액 반환 · 을 해제 시에도 계약금 반환':'갑 배액 반환 · 을 해제 시 계약금 포기'):(art5==='double'?'배액 반환':'계약금 반환')]];
+  const rows=[['종류',ctype==='sell'?'매도계약서':'매수계약서'],[ctype==='sell'?'매수인':'매도인',document.getElementById('b_name').value],['사업자번호',document.getElementById('b_reg').value],['주소',document.getElementById('b_addr').value],['대표자',document.getElementById('b_rep').value],['품목',items.map(it=>it.nm+(it.sp?' '+it.sp:'')).join(', ')],['공급가',sum.toLocaleString()+'원'],['VAT',vat.toLocaleString()+'원'],['총 매매대금',grand.toLocaleString()+'원'],['계약금',dep.toLocaleString()+'원'],['잔금',(grand-dep).toLocaleString()+'원'],['잔금지급',document.getElementById('btiming').value],['납품시기',getDelivery().text||'-'],['A/S',cv>=2?((ctype==='sell'||document.getElementById('asper').value==='없음')?'없음 (인도 후 수리는 매수인 부담)':document.getElementById('asper').value+' 무상 A/S'):getAsText()],['인도 장소',document.getElementById('d_loc').value||'-'],['소유권·반출·운송',xcl?'포함':'제외'],['시운전',({run:'반출 전 시운전 확인',norun:'시운전 없이 현장 확인','':'미기재'})[document.getElementById('trial').value]],['제5조',ctype==='buy'?(brf?'갑 배액 반환 · 을 해제 시에도 계약금 반환':'갑 배액 반환 · 을 해제 시 계약금 포기'):(art5==='double'?'배액 반환':'계약금 반환')]];
   document.getElementById('sumtbl').innerHTML=rows.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')+`<tr><td>계약일자</td><td>${document.getElementById('c_date').value||'-'}</td></tr>`;
 }
 
@@ -1217,7 +1223,7 @@ async function generatePDF(save=false){
   const delivery=getDelivery().text||'-', asText=getAsText();
   const art5txt=(!isSell&&brf)
     ?'"갑"은 계약금의 배액을 반환한다. "을"이 계약을 해제하는 경우에도 "갑"은 받은 계약금을 "을"에게 반환한다.'
-    :art5==='double'?'"을"은 계약금을 포기하고, "갑"은 계약금의 배액을 반환한다.':'"을"은 계약금을 포기하고, "갑"은 계약금을 반환한다.';
+    :(art5==='double'||!isSell)?'"을"은 계약금을 포기하고, "갑"은 계약금의 배액을 반환한다.':'"을"은 계약금을 포기하고, "갑"은 계약금을 반환한다.';
   // 매수계약서(화천=을) 전용 조항 (2026-12-19 확정)
   const BUY_V2=!isSell&&cv>=2;
   const BUY_MISREP='"갑"이 고지한 연식·사양·작동 상태가 실제와 다른 경우 "을"은 계약을 해제하고 지급한 대금 전액을 반환받을 수 있다.';
@@ -1320,7 +1326,7 @@ async function generatePDF(save=false){
       ...EXTRA.own,
       ...(cv>=2?[BUY_DOCS]:[]), // 세금계산서 조항: 매도·매수 공통 (2026-12-19)
       ...(BUY_V2?(EXTRA.trial.length?[EXTRA.trial[0]+' 다만 '+BUY_MISREP]:[BUY_MISREP]):EXTRA.trial),
-      (cv>=2 && isSell) ? '매도인은 인도 후 A/S 및 하자보수 의무를 지지 않으며, 인도 후 수리는 매수인이 부담한다.' : `A/S 보증기간: ${asText}`,
+      cv>=2 ? asClauseV2() : `A/S 보증기간: ${asText}`,
       `당사자간 일방적 계약위반 시, ${art5txt}`,
       `일방이 본 계약을 위약할 경우 상대방은 최고 절차없이 즉시 계약을 해제할 권리가 있다.`,
       `본 계약서에 기재되지 않은 사항은 일반 상거래 법에 준한다.`,
