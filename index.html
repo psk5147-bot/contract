@@ -586,6 +586,13 @@ body>div[style*="9999"] button{background:#fff!important;color:var(--navy-d)!imp
       <div class="radio-opt sel" id="art5b" onclick="pickArt5('single')">계약금 반환</div>
     </div>
     <div id="art5note" class="info-box" style="display:none;margin-top:8px"></div>
+    <div id="brf-wrap" style="display:none;margin-top:12px">
+      <label style="font-size:13px;font-weight:600;display:block;margin-bottom:6px">매수인(을) 해제 시에도 계약금 반환</label>
+      <div class="radio-row">
+        <div class="radio-opt" id="brfa" onclick="pickBrf(true)">켜기</div>
+        <div class="radio-opt sel" id="brfb" onclick="pickBrf(false)">끄기</div>
+      </div>
+    </div>
   </div>
   <div class="brow"><button class="btn btn-outline" onclick="go(3)">← 이전</button><button class="btn btn-next btn-outline" onclick="go(5)">최종 확인 →</button></div>
 </div>
@@ -735,9 +742,16 @@ function updateAsisNote(){
 }
 
 function pickArt5(v){if(ctype==='buy')return;art5=v;document.getElementById('art5a').classList.toggle('sel',v==='double');document.getElementById('art5b').classList.toggle('sel',v==='single');updateArt5Note();}
+let brf=false; // 매수계약서: 매수인(을)이 해제해도 계약금 반환
+function pickBrf(v){
+  brf=v===true;
+  document.getElementById('brfa').classList.toggle('sel',brf);
+  document.getElementById('brfb').classList.toggle('sel',!brf);
+  updateArt5Note();
+}
 function updateArt5Note(){
   const el=document.getElementById('art5note');el.style.display='block';
-  if(ctype==='buy'){el.className='info-box warn';el.innerHTML='<b>화천이티씨(갑)가 배액 반환</b> — 매수계약 고정';}
+  if(ctype==='buy'){el.className='info-box warn';el.innerHTML=brf?'<b>매도인(갑)이 배액 반환</b> — 화천이티씨(을)가 해제해도 계약금은 돌려받음':'<b>매도인(갑)이 배액 반환</b> — 매수계약 고정';}
   else if(art5==='double'){el.className='info-box warn';el.innerHTML='<b>화천이티씨(갑)가 배액 반환</b> — 불리할 수 있음';}
   else{el.className='info-box ok';el.innerHTML='<b>화천이티씨(갑)가 계약금만 반환</b> — 일반 조건';}
 }
@@ -748,6 +762,8 @@ function initArt5(){
   // 운반비 조항: 고른 값을 그대로 화면에 표시 (예전엔 4단계에 올 때마다 '포함'으로 되돌아갔음)
   document.getElementById('art8a').classList.toggle('sel',art8===true);
   document.getElementById('art8b').classList.toggle('sel',art8!==true);
+  document.getElementById('brf-wrap').style.display=ctype==='buy'?'block':'none';
+  document.getElementById('brfa').classList.toggle('sel',brf);document.getElementById('brfb').classList.toggle('sel',!brf);
   const sellAs=ctype==='sell'&&cv>=2;
   document.getElementById('as-sell-note').style.display=sellAs?'block':'none';
   document.getElementById('as-buy-wrap').style.display=sellAs?'none':'block';
@@ -808,7 +824,7 @@ function _goRaw(n){
 }
 function buildSum(){
   const sum=items.reduce((a,it)=>a+(parseInt(it.pr)||0),0),vat=Math.round(sum*0.1),grand=sum+vat,dep=rawNum('deposit');
-  const rows=[['종류',ctype==='sell'?'매도계약서':'매수계약서'],[ctype==='sell'?'매수인':'매도인',document.getElementById('b_name').value],['사업자번호',document.getElementById('b_reg').value],['주소',document.getElementById('b_addr').value],['대표자',document.getElementById('b_rep').value],['품목',items.map(it=>it.nm+(it.sp?' '+it.sp:'')).join(', ')],['공급가',sum.toLocaleString()+'원'],['VAT',vat.toLocaleString()+'원'],['총 매매대금',grand.toLocaleString()+'원'],['계약금',dep.toLocaleString()+'원'],['잔금',(grand-dep).toLocaleString()+'원'],['잔금지급',document.getElementById('btiming').value],['납품시기',getDelivery().text||'-'],['A/S',(cv>=2&&ctype==='sell')?'없음 (인도 후 수리는 매수인 부담)':getAsText()],['인도 장소',document.getElementById('d_loc').value||'-'],['소유권·반출·운송',xcl?'포함':'제외'],['시운전',({run:'반출 전 시운전 확인',norun:'시운전 없이 현장 확인','':'미기재'})[document.getElementById('trial').value]],['제5조',art5==='double'?'배액 반환':'계약금 반환']];
+  const rows=[['종류',ctype==='sell'?'매도계약서':'매수계약서'],[ctype==='sell'?'매수인':'매도인',document.getElementById('b_name').value],['사업자번호',document.getElementById('b_reg').value],['주소',document.getElementById('b_addr').value],['대표자',document.getElementById('b_rep').value],['품목',items.map(it=>it.nm+(it.sp?' '+it.sp:'')).join(', ')],['공급가',sum.toLocaleString()+'원'],['VAT',vat.toLocaleString()+'원'],['총 매매대금',grand.toLocaleString()+'원'],['계약금',dep.toLocaleString()+'원'],['잔금',(grand-dep).toLocaleString()+'원'],['잔금지급',document.getElementById('btiming').value],['납품시기',getDelivery().text||'-'],['A/S',(cv>=2&&ctype==='sell')?'없음 (인도 후 수리는 매수인 부담)':getAsText()],['인도 장소',document.getElementById('d_loc').value||'-'],['소유권·반출·운송',xcl?'포함':'제외'],['시운전',({run:'반출 전 시운전 확인',norun:'시운전 없이 현장 확인','':'미기재'})[document.getElementById('trial').value]],['제5조',ctype==='buy'?(brf?'갑 배액 반환 · 을 해제 시에도 계약금 반환':'갑 배액 반환 · 을 해제 시 계약금 포기'):(art5==='double'?'배액 반환':'계약금 반환')]];
   document.getElementById('sumtbl').innerHTML=rows.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')+`<tr><td>계약일자</td><td>${document.getElementById('c_date').value||'-'}</td></tr>`;
 }
 
@@ -1084,6 +1100,7 @@ async function loadAndEdit(id){
   document.getElementById('asper').value=d.asper||'없음';
   art5=d.art5||'single';
   pickAsis(d.asis===true);
+  brf=d.brf===true;
   cv=(d.cv===2)?2:1;
   art8=d.art8!==false; pickArt8(art8);
   document.getElementById('d_loc').value=typeof d.d_loc==='string'?d.d_loc:'';
@@ -1121,6 +1138,7 @@ function getFormData(){
     trial:document.getElementById('trial').value,
     d_loc:document.getElementById('d_loc').value,
     cv,
+    brf,
   };
 }
 
@@ -1175,7 +1193,7 @@ function newContract(){
   ['b_name','b_reg','b_addr','b_rep','deposit','d_month','d_custom','i_mk','i_yr','i_sn'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   document.getElementById('c_date').value=todayISO();
   document.getElementById('d_day').value='말일'; document.getElementById('d_within').value='이내'; document.getElementById('asper').value='없음';
-  cv=2; ctype='sell'; art5='single'; document.getElementById('d_loc').value=''; pickSangcha('상차도 조건'); pickArt5('single'); pickArt8(true); pickAsis(false); pickXcl(true); document.getElementById('trial').value='run'; updateTrialNote();
+  cv=2; ctype='sell'; art5='single'; brf=false; document.getElementById('d_loc').value=''; pickSangcha('상차도 조건'); pickArt5('single'); pickArt8(true); pickAsis(false); pickXcl(true); document.getElementById('trial').value='run'; updateTrialNote();
   calcAll(); switchTab('write');
 }
 async function saveAndPDF(){
@@ -1197,7 +1215,13 @@ async function generatePDF(save=false){
   const seller=isSell?HQ:OT, buyer=isSell?OT:HQ;
   const today=(()=>{const v=document.getElementById('c_date').value;return v?new Date(v+'T00:00:00'):new Date();})(),cdate=`${today.getFullYear()}년 ${String(today.getMonth()+1).padStart(2,'0')}월 ${String(today.getDate()).padStart(2,'0')}일`;
   const delivery=getDelivery().text||'-', asText=getAsText();
-  const art5txt=art5==='double'?'"을"은 계약금을 포기하고, "갑"은 계약금의 배액을 반환한다.':'"을"은 계약금을 포기하고, "갑"은 계약금을 반환한다.';
+  const art5txt=(!isSell&&brf)
+    ?'"갑"은 계약금의 배액을 반환한다. "을"이 계약을 해제하는 경우에도 "갑"은 받은 계약금을 "을"에게 반환한다.'
+    :art5==='double'?'"을"은 계약금을 포기하고, "갑"은 계약금의 배액을 반환한다.':'"을"은 계약금을 포기하고, "갑"은 계약금을 반환한다.';
+  // 매수계약서(화천=을) 전용 조항 (2026-12-19 확정)
+  const BUY_V2=!isSell&&cv>=2;
+  const BUY_MISREP='"갑"이 고지한 연식·사양·작동 상태가 실제와 다른 경우 "을"은 계약을 해제하고 지급한 대금 전액을 반환받을 수 있다.';
+  const BUY_DOCS='"갑"은 대금 수령 시 세금계산서를 발행하고, 물건의 소유를 증명하는 서류(매입 세금계산서 등)를 "을"에게 교부한다.';
 
   // 파일명
   const typeLabel=isSell?'매도계약서':'매수계약서';
@@ -1294,7 +1318,8 @@ async function generatePDF(save=false){
       ...EXTRA.ship,
       `잔금은 ${document.getElementById('btiming').value} 지급한다.`,
       ...EXTRA.own,
-      ...EXTRA.trial,
+      ...(BUY_V2?[BUY_DOCS]:[]),
+      ...(BUY_V2?(EXTRA.trial.length?[EXTRA.trial[0]+' 다만 '+BUY_MISREP]:[BUY_MISREP]):EXTRA.trial),
       (cv>=2 && isSell) ? '매도인은 인도 후 A/S 및 하자보수 의무를 지지 않으며, 인도 후 수리는 매수인이 부담한다.' : `A/S 보증기간: ${asText}`,
       `당사자간 일방적 계약위반 시, ${art5txt}`,
       `일방이 본 계약을 위약할 경우 상대방은 최고 절차없이 즉시 계약을 해제할 권리가 있다.`,

@@ -11,7 +11,7 @@
     'd_month','d_day','d_within','d_custom','asper','trial','d_loc'];
   const PENDING = ['i_nm','i_sp','i_qt','i_unit','i_unit_custom','i_pr','i_nt','i_mk','i_yr','i_sn'];
   const ITEM = ['nm','sp','qt','unit','pr','prFmt','nt','mk','yr','sn'];
-  const FORM = ['ctype',...FIELDS,'items','sangcha','art5','art8','asis','xcl','cv'];
+  const FORM = ['ctype',...FIELDS,'items','sangcha','art5','art8','asis','xcl','cv','brf'];
   let timer = null, paused = 0, blocked = false, seen = null;
   let suppressed = null, persisted = null, boot = null;
   let listMode = false, parked = null, identityEpoch = 0, lastWriteStep = 0;
@@ -61,6 +61,7 @@
       if (!own(d,'xcl')) d = {...d, xcl:true};
       if (!own(d,'d_loc')) d = {...d, d_loc:''};
       if (!own(d,'cv')) d = {...d, cv:2};
+      if (!own(d,'brf')) d = {...d, brf:false};
       if (Array.isArray(d.items)) d = {...d, items:d.items.map(it => (it && typeof it === 'object' && !Array.isArray(it))
         ? {mk:'', yr:'', sn:'', ...it} : it)};
     }
@@ -83,7 +84,7 @@
     o.sangcha = choice(d.sangcha,['상차도 조건','구매자 상차 조건','']);
     o.art5 = choice(d.art5,['single','double']);
     o.art8 = bool(d.art8); o.asis = bool(d.asis); o.xcl = bool(d.xcl);
-    if (d.cv !== 1 && d.cv !== 2) fail(); o.cv = d.cv;
+    if (d.cv !== 1 && d.cv !== 2) fail(); o.cv = d.cv; o.brf = bool(d.brf);
     return o;
   }
   function validate(d) {
@@ -121,7 +122,7 @@
   function blank(d) {
     const f = d.form;
     return !d.meta.editId && !d.meta.docNo && !d.meta.lastSavedSig && f.ctype === 'sell' &&
-      ['b_name','b_reg','b_addr','b_rep','d_month','d_custom','d_loc'].every(k => !f[k]) && f.cv === 2 &&
+      ['b_name','b_reg','b_addr','b_rep','d_month','d_custom','d_loc'].every(k => !f[k]) && f.cv === 2 && !f.brf &&
       !f.items.length && (!f.deposit || f.deposit === '0') &&
       f.btiming === '상차 후 출발 전' && f.d_day === '말일' && f.d_within === '이내' &&
       f.asper === '없음' && f.sangcha === '상차도 조건' && f.art5 === 'single' && f.art8 && !f.asis && f.xcl && f.trial === 'run' &&
@@ -178,7 +179,7 @@
     // Set identity explicitly, including null, so new/edit IDs cannot bleed across.
     window._curEditId = d.meta.editId; window._curDocNo = d.meta.docNo;
     window._depEdited = d.meta.depEdited; window._lastSavedSig = d.meta.lastSavedSig;
-    cv = f.cv; setType(f.ctype); items = f.items.map(it => ({...it}));
+    cv = f.cv; brf = f.brf; setType(f.ctype); items = f.items.map(it => ({...it}));
     FIELDS.forEach(k => { el(k).value = f[k]; });
     renderItems(); calcAll(); _goRaw(1); _goRaw(d.meta.step);
     // _goRaw(4) calls initArt5, resetting BOTH clauses. Restore them AFTER navigation.
