@@ -496,7 +496,7 @@ body>div[style*="9999"] button{background:#fff!important;color:var(--navy-d)!imp
       <div class="field"><label>계약금 (공급가 10%, 수정가능)</label><input id="deposit" placeholder="예) 2,000,000" oninput="fmtInput(this);calcBal()"/></div>
       <div class="field"><label>잔금 (자동)</label><input id="balance" readonly/></div>
     </div>
-    <div class="field"><label>계약일자</label><input id="c_date" type="date"/></div>
+    <div class="field"><label>계약일자</label><input id="c_date" type="date" onchange="updateDelivery()"/></div>
     <div class="field"><label>잔금 지급 시기</label>
       <select id="btiming"><option>상차 후 출발 전</option><option>출고 1일 전</option><option>납품 후 즉시</option><option>계약 당일</option><option>귀사 결재 조건</option><option>별도 협의</option></select>
     </div>
@@ -634,7 +634,9 @@ body>div[style*="9999"] button{background:#fff!important;color:var(--navy-d)!imp
 
 <script>
 const DAYS_KO=['일','월','화','수','목','금','토'];
-const HOLIDAYS=['2026-01-01','2026-01-28','2026-01-29','2026-01-30','2026-03-01','2026-05-05','2026-05-25','2026-06-06','2026-08-15','2026-09-24','2026-09-25','2026-09-26','2026-10-03','2026-10-09','2026-12-25'];
+const HOLIDAYS=['2026-01-01','2026-01-28','2026-01-29','2026-01-30','2026-03-01','2026-05-05','2026-05-25','2026-06-06','2026-08-15','2026-09-24','2026-09-25','2026-09-26','2026-10-03','2026-10-09','2026-12-25',
+  /* 2027년: 우주항공청공고 제2026-0078호 「2027년 월력요항」(관보 2026-06-29)의 관공서 공휴일·대체공휴일 */
+  '2027-01-01','2027-02-06','2027-02-07','2027-02-08','2027-02-09','2027-03-01','2027-05-01','2027-05-03','2027-05-05','2027-05-13','2027-06-06','2027-07-17','2027-07-19','2027-08-15','2027-08-16','2027-09-14','2027-09-15','2027-09-16','2027-10-03','2027-10-04','2027-10-09','2027-10-11','2027-12-25','2027-12-27'];
 let items=[], ctype='sell', art5='single', art8=true, asis=false;
 
 // 사진 인식은 인증된 전용 API에서 처리하고 검토 후에만 네 항목에 반영한다.
@@ -643,9 +645,11 @@ async function runOCR(input){
   input.value=''; alert('사진 입력 도구를 준비 중입니다. 잠시 후 다시 선택해 주세요.');
 }
 
-function getLastDay(m){return new Date(2026,m,0).getDate();}
+/* 납기 연도: 계약일자의 해. 납기 달이 계약 달보다 이르면 다음 해 (예: 12월 계약, 1월 납기 → 다음 해 1월) */
+function deliveryYear(m){const el=document.getElementById('c_date');const v=el&&el.value;const c=v?new Date(v+'T00:00:00'):new Date();const y=isNaN(c.getTime())?new Date().getFullYear():c.getFullYear();const cm=isNaN(c.getTime())?new Date().getMonth()+1:c.getMonth()+1;return(m&&m<cm)?y+1:y;}
+function getLastDay(m){return new Date(deliveryYear(m),m,0).getDate();}
 function isHol(ds){return HOLIDAYS.includes(ds);}
-function getDayInfo(m,d){const dt=new Date(2026,m-1,d),dow=dt.getDay();const ds=`2026-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;return{name:DAYS_KO[dow]+'요일',isOff:dow===0||dow===6||isHol(ds)};}
+function getDayInfo(m,d){const y=deliveryYear(m),dt=new Date(y,m-1,d),dow=dt.getDay();const ds=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;return{name:DAYS_KO[dow]+'요일',isOff:dow===0||dow===6||isHol(ds),year:y};}
 function fmtReg(el){let v=el.value.replace(/[^0-9]/g,'');if(v.length>5)v=v.slice(0,3)+'-'+v.slice(3,5)+'-'+v.slice(5,10);else if(v.length>3)v=v.slice(0,3)+'-'+v.slice(3);el.value=v;}
 function fmtInput(el){let r=el.value.replace(/[^0-9]/g,'');el.value=r?parseInt(r).toLocaleString():'';}
 function rawNum(id){return parseInt((document.getElementById(id).value||'').replace(/[^0-9]/g,''))||0;}
@@ -662,7 +666,7 @@ function getDelivery(){
   if(day>last)return{text:'',note:`${m}월은 ${last}일까지입니다.`,warn:true};
   const info=getDayInfo(m,day);
   const text=`${m}월 ${day}일 ${wv}`;
-  let note=`${day}일은 ${info.name}입니다.`;
+  let note=(info.year!==deliveryYear(0)?`${info.year}년 ${m}월 `:'')+`${day}일은 ${info.name}입니다.`;
   if(info.isOff)note+=' ※ 주말/공휴일이므로 일정 확인 필요';
   return{text,note,warn:info.isOff};
 }
