@@ -39,14 +39,17 @@
   window._fbQuery = query;
   window._dbReady = true;
   // 로그인 (계약서 데이터 보호). Firebase 콘솔에서 이메일/비밀번호 로그인을 켜고 사용자를 추가하면 쓸 수 있다.
+  // _ctAuthReady: 이 기기에 저장된 로그인을 되살렸는지(또는 로그인이 없는지) 정해지면 풀린다.
+  let _ctReadyDone = () => {};
+  window._ctAuthReady = new Promise(r => { _ctReadyDone = r; });
   try{
     const A = await import('https://www.gstatic.com/firebasejs/10.11.0/firebase-auth.js');
     const auth = A.getAuth(app);
     window._ctAuth = auth;
     window._ctSignIn = (e,p) => A.signInWithEmailAndPassword(auth,e,p);
     window._ctSignOut = () => A.signOut(auth);
-    A.onAuthStateChanged(auth, u => { window._ctUser = u || null; if (window.ctAuthChanged) window.ctAuthChanged(); });
-  }catch(e){ console.error('로그인 도구 불러오기 실패', e); }
+    A.onAuthStateChanged(auth, u => { window._ctUser = u || null; _ctReadyDone(); if (window.ctAuthChanged) window.ctAuthChanged(); }, () => _ctReadyDone());
+  }catch(e){ console.error('로그인 도구 불러오기 실패', e); _ctReadyDone(); }
   console.log('Firebase 연결 완료');
 </script>
 <style>
@@ -1648,12 +1651,14 @@ if('serviceWorker' in navigator){
 <script>
 // ── 로그인 도우미 ──
 async function ctAuthHeaders(){
+  try{ if(window._ctAuthReady) await Promise.race([window._ctAuthReady,new Promise(r=>setTimeout(r,5000))]); }catch(e){}
   try{ const u=window._ctAuth&&window._ctAuth.currentUser; if(u) return {Authorization:'Bearer '+await u.getIdToken()}; }catch(e){}
   return {};
 }
 function ctIsAuthErr(e){ const m=String((e&&(e.code||e.message))||''); return /permission|PERMISSION_DENIED|HTTP 40[13]|unauthenticated/i.test(m); }
 function ctShowLogin(msg){
   const m=document.getElementById('ct-login'); if(!m) return;
+  if(msg&&window._ctUser) msg='지금 계정('+(window._ctUser.email||'')+')은 사용 권한이 없어요. 대표 또는 문과장 계정으로 다시 로그인해 주세요.';
   if(msg) document.getElementById('ct-login-msg').textContent=msg;
   document.getElementById('ct-login-err').style.display='none';
   m.style.display='flex';
@@ -1677,10 +1682,17 @@ async function ctLogin(){
     err.style.display='block';
   }finally{ btn.disabled=false; }
 }
-async function ctLogout(){ if(!confirm('이 기기에서 로그아웃할까요?')) return; try{ await window._ctSignOut(); }catch(e){} }
+async function ctLogout(){
+  if(!confirm('이 기기에서 로그아웃할까요?')) return;
+  try{ await window._ctSignOut(); }catch(e){ alert('로그아웃하지 못했어요. 잠시 후 다시 해 주세요.'); return; }
+  window._clist=[];
+  if(document.getElementById('s6').classList.contains('active')) renderList();
+}
 window.ctAuthChanged=function(){
-  const el=document.getElementById('ct-authline'); if(!el) return;
   const u=window._ctUser;
+  const lg=document.getElementById('ct-login');
+  if(u&&lg&&lg.style.display==='flex'){ ctHideLogin(); if(document.getElementById('s6').classList.contains('active')) renderList(); }
+  const el=document.getElementById('ct-authline'); if(!el) return;
   el.innerHTML='';
   const span=document.createElement('span'); span.textContent=u?('로그인: '+(u.email||'')):'로그인 안 됨';
   const b=document.createElement('button'); b.type='button'; b.textContent=u?'로그아웃':'로그인';
